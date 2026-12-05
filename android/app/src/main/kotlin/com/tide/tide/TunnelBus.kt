@@ -18,6 +18,7 @@ object TunnelBus {
         private set
 
     fun publish(state: Map<String, Any?>) {
+        android.util.Log.i("TideBus", "publish phase=${state["phase"]} connected=${state["connected"]} msg=${state["message"]}")
         last = state
         listeners.forEach { listener ->
             runCatching { listener(state) }
@@ -40,6 +41,9 @@ object TunnelBus {
         coreVersion: String?
     ): Map<String, Any?> = mapOf(
         "phase" to phase,
+        // 明确布尔值：Dart 侧直接读，不依赖对 phase 的推断
+        "connected" to (phase == "connected"),
+        "busy" to (phase == "connecting" || phase == "disconnecting"),
         "profileId" to profileId,
         "message" to message,
         "nativeAvailable" to nativeAvailable,

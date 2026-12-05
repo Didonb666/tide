@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../design/tokens.dart';
 
-/// 拖动时只重建自己，松手才提交到全局 —— 设置页不再每帧全量重建。
+/// iOS 27 液态玻璃拉条（内部使用 liquid_glass_widgets 的 GlassSlider）。
+/// 对外 API 保持不变，所有调用点无需修改。
 class TideSlider extends StatefulWidget {
   const TideSlider({
     super.key,
@@ -28,49 +30,46 @@ class TideSlider extends StatefulWidget {
 }
 
 class _TideSliderState extends State<TideSlider> {
-  double? _local;
-
-  double get _value => (_local ?? widget.value).clamp(widget.min, widget.max);
+  late double _local = widget.value;
 
   @override
   void didUpdateWidget(covariant TideSlider oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_local != null && (widget.value - _local!).abs() > 0.0001) {
-      _local = null;
+    if (oldWidget.value != widget.value && widget.value != _local) {
+      _local = widget.value;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final TideColors colors = context.colors;
-    final TextTheme text = Theme.of(context).textTheme;
-
-    return Column(
-      children: <Widget>[
-        Row(
-          children: <Widget>[
-            Text(widget.label, style: text.bodySmall),
-            const Spacer(),
-            Text(
-              widget.format(_value),
-              style: TideType.mono.copyWith(color: colors.accent),
-            ),
-          ],
-        ),
-        Slider(
-          value: _value,
-          min: widget.min,
-          max: widget.max,
-          divisions: widget.divisions,
-          activeColor: colors.accent,
-          inactiveColor: colors.surfaceMuted,
-          onChanged: (double v) => setState(() => _local = v),
-          onChangeEnd: (double v) {
-            widget.onCommit(v);
-            if (mounted) setState(() => _local = null);
-          },
-        ),
-      ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[
+              Text(widget.label, style: TideType.caption),
+              Text(
+                widget.format(_local),
+                style: TideType.caption?.copyWith(color: colors.accent),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          GlassSlider(
+            value: _local.clamp(widget.min, widget.max),
+            min: widget.min,
+            max: widget.max,
+            divisions: widget.divisions,
+            activeColor: colors.accent,
+            onChanged: (double v) => setState(() => _local = v),
+            onChangeEnd: widget.onCommit,
+          ),
+        ],
+      ),
     );
   }
 }

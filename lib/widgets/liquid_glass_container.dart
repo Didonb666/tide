@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show FilterQuality, ImageFilter, TileMode;
 
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../core/settings_controller.dart';
 import '../design/tokens.dart';
@@ -157,22 +158,14 @@ class _LiquidGlassContainerState extends State<LiquidGlassContainer>
 
   @override
   Widget build(BuildContext context) {
-    if (_animated && !_controller.isAnimating) {
-      _controller.repeat();
-    } else if (!_animated && _controller.isAnimating) {
-      _controller.stop();
-    }
-
-    final Widget content = AnimatedBuilder(
-      animation: _controller,
+    // 统一交给 liquid_glass_widgets 的 iOS 27 玻璃（带原生折射/高光/边框）
+    final Widget glass = GlassContainer(
+      padding: widget.padding,
+      shape: LiquidRoundedSuperellipse(borderRadius: widget.radius),
       child: widget.child,
-      builder: (BuildContext context, Widget? child) {
-        return _buildContent(_animated ? _controller.value : 0.0, child!);
-      },
     );
-
-    if (widget.margin == null) return content;
-    return Padding(padding: widget.margin!, child: content);
+    if (widget.margin == null) return glass;
+    return Padding(padding: widget.margin!, child: glass);
   }
 }
 

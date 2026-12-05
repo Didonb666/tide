@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 
@@ -18,6 +20,8 @@ class LiquidNavItem {
   final String label;
 }
 
+/// 液态玻璃底栏：
+/// 按住某个 tab 会冒出一枚玻璃"透镜"——放大、折射、带彩边，并有过冲吸附。
 class LiquidNavBar extends StatefulWidget {
   const LiquidNavBar({
     super.key,
@@ -34,9 +38,24 @@ class LiquidNavBar extends StatefulWidget {
   State<LiquidNavBar> createState() => _LiquidNavBarState();
 }
 
-class _LiquidNavBarState extends State<LiquidNavBar> {
+class _LiquidNavBarState extends State<LiquidNavBar>
+    with SingleTickerProviderStateMixin {
   double _dx = 0;
   bool _dragging = false;
+
+  /// 透镜：按下哪个 tab 就在哪里升起
+  int? _lensIndex;
+  late final AnimationController _lens = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 380),
+    reverseDuration: const Duration(milliseconds: 240),
+  );
+
+  @override
+  void dispose() {
+    _lens.dispose();
+    super.dispose();
+  }
 
   int _indexAt(double itemWidth) {
     final int n = widget.items.length;
@@ -70,6 +89,22 @@ class _LiquidNavBarState extends State<LiquidNavBar> {
       HapticFeedback.selectionClick();
       widget.onTap(target);
     }
+  }
+
+  void _pressTab(int i) {
+    HapticFeedback.mediumImpact();
+    setState(() => _lensIndex = i);
+    _lens.forward(from: 0);
+  }
+
+  void _releaseTab() {
+    _lens.reverse();
+    // 动画结束后再移除透镜，避免闪烁
+    Future<void>.delayed(_lens.reverseDuration ?? const Duration(milliseconds: 240), () {
+      if (mounted && _lens.status == AnimationStatus.dismissed) {
+        setState(() => _lensIndex = null);
+      }
+    });
   }
 
   @override
@@ -118,6 +153,7 @@ class _LiquidNavBarState extends State<LiquidNavBar> {
                     });
                   },
                   child: Stack(
+                    clipBehavior: Clip.none,
                     children: <Widget>[
                       AnimatedPositioned(
                         duration: _dragging
@@ -143,20 +179,171 @@ class _LiquidNavBarState extends State<LiquidNavBar> {
                         children: <Widget>[
                           for (int i = 0; i < widget.items.length; i++)
                             Expanded(
-                              child: _NavTab(
-                                item: widget.items[i],
-                                selected: i == widget.index,
-                                accent: colors.accent,
-                                onTap: () => widget.onTap(i),
+                              child: Listener(
+                                onPointerDown: (_) => _pressTab(i),
+                                onPointerUp: (_) => _releaseTab(),
+                                onPointerCancel: (_) => _releaseTab(),
+                                child: _NavTab(
+                                  item: widget.items[i],
+                                  selected: i == widget.index,
+                                  accent: colors.accent,
+                                  pressed: _lensIndex == i,
+                                  onTap: () => widget.onTap(i),
+                                ),
                               ),
                             ),
                         ],
                       ),
+                      if (_lensIndex != null)
+                        Positioned(
+                          left: _lensIndex! * itemWidth +
+                              itemWidth / 2 -
+                              _GlassLens.diameter / 2,
+                          top: 8 + 28 - _GlassLens.diameter / 2,
+                          child: IgnorePointer(
+                            child: AnimatedBuilder(
+                              animation: _lens,
+                              builder: (BuildContext context, Widget? _) {
+                                final double p = Curves.easeOutBack
+                                    .transform(_lens.value.clamp(0.0, 1.0));
+                                return _GlassLens(
+                                  icon: widget.items[_lensIndex!].activeIcon,
+                                  progress: p,
+                                  raw: _lens.value,
+                                );
+                              },
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 );
               },
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 玻璃透镜：放大 + 折射（模糊背景）+ 色散（红/青错位）+ 彩边
+class _GlassLens extends StatelessWidget {
+  const _GlassLens({
+    required this.icon,
+    required this.progress,
+    required this.raw,
+  });
+
+  static const double diameter = 62;
+
+  final IconData icon;
+  final double progress;
+  final double raw;
+
+  @override
+  Widget build(BuildContext context) {
+    final double scale = 0.55 + 0.45 * progress;
+    final double opacity = raw.clamp(0.0, 1.0);
+    final double chromatic = 1.4 * raw; // 色散错位量
+
+    final Widget glyph = SizedBox(
+      width: diameter,
+      height: diameter,
+      child: Stack(
+        alignment: Alignment.center,
+        children: <Widget>[
+          // 红/青错位：模拟透镜色散
+          Transform.translate(
+            offset: Offset(-chromatic, 0),
+            child: Icon(icon, size: 26, color: const Color(0x66FF5A5A)),
+          ),
+          Transform.translate(
+            offset: Offset(chromatic, 0),
+            child: Icon(icon, size: 26, color: const Color(0x6600E5FF)),
+          ),
+          Icon(icon, size: 26, color: Colors.white),
+        ],
+      ),
+    );
+
+    return Opacity(
+      opacity: opacity,
+      child: Transform.scale(
+        scale: scale,
+        child: SizedBox(
+          width: diameter,
+          height: diameter,
+          child: Stack(
+            alignment: Alignment.center,
+            children: <Widget>[
+              // 透镜本体：模糊背景 + 高光 + 彩边
+              ClipOval(
+                child: BackdropFilter(
+                  filter: ui.ImageFilter.blur(
+                    sigmaX: 3 + 7 * raw,
+                    sigmaY: 3 + 7 * raw,
+                  ),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        center: const Alignment(-0.35, -0.4),
+                        radius: 0.85,
+                        colors: <Color>[
+                          Colors.white.withValues(alpha: 0.42),
+                          Colors.white.withValues(alpha: 0.10),
+                          Colors.white.withValues(alpha: 0.02),
+                        ],
+                        stops: const <double>[0.0, 0.55, 1.0],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              // 彩边（一圈色散光晕）
+              Container(
+                width: diameter,
+                height: diameter,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: SweepGradient(
+                    colors: <Color>[
+                      const Color(0x88FF7AC6),
+                      const Color(0x8800E5FF),
+                      const Color(0x88FFE27A),
+                      const Color(0x88FF7AC6),
+                    ],
+                    transform: const GradientRotation(0.4),
+                  ),
+                ),
+                padding: const EdgeInsets.all(1.2),
+                child: const DecoratedBox(
+                  decoration: BoxDecoration(shape: BoxShape.circle),
+                ),
+              ),
+              // 内部图形
+              glyph,
+              // 顶部高光
+              Positioned(
+                top: 8,
+                child: Container(
+                  width: 26,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(6),
+                    gradient: LinearGradient(
+                      colors: <Color>[
+                        Colors.white.withValues(alpha: 0.55),
+                        Colors.white.withValues(alpha: 0.0),
+                      ],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -209,12 +396,14 @@ class _NavTab extends StatelessWidget {
     required this.selected,
     required this.accent,
     required this.onTap,
+    this.pressed = false,
   });
 
   final LiquidNavItem item;
   final bool selected;
   final Color accent;
   final VoidCallback onTap;
+  final bool pressed;
 
   @override
   Widget build(BuildContext context) {
@@ -233,11 +422,16 @@ class _NavTab extends StatelessWidget {
             scale: selected ? 1.08 : 1.0,
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOut,
-            child: Icon(
-              selected ? item.activeIcon : item.icon,
-              size: 22,
-              color: fg,
-              shadows: glassTextShadow,
+            child: AnimatedOpacity(
+              // 透镜升起时原图标淡出，视觉上被"吸"进透镜
+              opacity: pressed ? 0.15 : 1.0,
+              duration: const Duration(milliseconds: 140),
+              child: Icon(
+                selected ? item.activeIcon : item.icon,
+                size: 22,
+                color: fg,
+                shadows: glassTextShadow,
+              ),
             ),
           ),
           const SizedBox(height: 3),

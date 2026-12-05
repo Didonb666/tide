@@ -160,6 +160,9 @@ mode: rule
 log-level: info
 ipv6: true
 find-process-mode: off
+# 关键：禁止内核启动时去 GitHub 下载 geo 数据库（平板上会一直卡在“连接中”）
+geo-auto-update: false
+geodata-mode: false
 
 dns:
   enable: true
@@ -195,7 +198,6 @@ proxies:
       short-id: "1f81"
     xhttp-opts:
       path: /heiyukeji
-      host: aws.amazon.com
       mode: auto
       extra:
         xPaddingBytes: "100-1000"

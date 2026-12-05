@@ -213,7 +213,7 @@
     },
     {
       "name": "image",
-      "rootUri": "file:///C:/Users/Administrator/AppData/Local/Pub/Cache/hosted/pub.flutter-io.cn/image-4.13.0",
+      "rootUri": "file:///C:/Users/Administrator/AppData/Local/Pub/Cache/hosted/pub.flutter-io.cn/image-4.13.1",
       "packageUri": "lib/",
       "languageVersion": "3.0"
     },
@@ -237,7 +237,7 @@
     },
     {
       "name": "image_picker_ios",
-      "rootUri": "file:///C:/Users/Administrator/AppData/Local/Pub/Cache/hosted/pub.flutter-io.cn/image_picker_ios-0.8.13+15",
+      "rootUri": "file:///C:/Users/Administrator/AppData/Local/Pub/Cache/hosted/pub.flutter-io.cn/image_picker_ios-0.8.13+16",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
@@ -273,13 +273,13 @@
     },
     {
       "name": "jni",
-      "rootUri": "file:///C:/Users/Administrator/AppData/Local/Pub/Cache/hosted/pub.flutter-io.cn/jni-1.1.2",
+      "rootUri": "file:///C:/Users/Administrator/AppData/Local/Pub/Cache/hosted/pub.flutter-io.cn/jni-1.2.1",
       "packageUri": "lib/",
       "languageVersion": "3.3"
     },
     {
       "name": "jni_flutter",
-      "rootUri": "file:///C:/Users/Administrator/AppData/Local/Pub/Cache/hosted/pub.flutter-io.cn/jni_flutter-1.0.4+1",
+      "rootUri": "file:///C:/Users/Administrator/AppData/Local/Pub/Cache/hosted/pub.flutter-io.cn/jni_flutter-1.1.0",
       "packageUri": "lib/",
       "languageVersion": "3.3"
     },
@@ -312,6 +312,12 @@
       "rootUri": "file:///C:/Users/Administrator/AppData/Local/Pub/Cache/hosted/pub.flutter-io.cn/leak_tracker_testing-3.0.2",
       "packageUri": "lib/",
       "languageVersion": "3.2"
+    },
+    {
+      "name": "liquid_glass_widgets",
+      "rootUri": "file:///C:/Users/Administrator/AppData/Local/Pub/Cache/hosted/pub.flutter-io.cn/liquid_glass_widgets-1.25.2",
+      "packageUri": "lib/",
+      "languageVersion": "3.5"
     },
     {
       "name": "listen",
@@ -543,13 +549,13 @@
     },
     {
       "name": "video_player_android",
-      "rootUri": "file:///C:/Users/Administrator/AppData/Local/Pub/Cache/hosted/pub.flutter-io.cn/video_player_android-2.12.4",
+      "rootUri": "file:///C:/Users/Administrator/AppData/Local/Pub/Cache/hosted/pub.flutter-io.cn/video_player_android-2.13.0",
       "packageUri": "lib/",
       "languageVersion": "3.12"
     },
     {
       "name": "video_player_avfoundation",
-      "rootUri": "file:///C:/Users/Administrator/AppData/Local/Pub/Cache/hosted/pub.flutter-io.cn/video_player_avfoundation-2.12.4",
+      "rootUri": "file:///C:/Users/Administrator/AppData/Local/Pub/Cache/hosted/pub.flutter-io.cn/video_player_avfoundation-2.12.6",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },

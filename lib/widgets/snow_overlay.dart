@@ -5,7 +5,7 @@ import 'dart:typed_data' show ByteData;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show MethodChannel, rootBundle;
 
 import '../core/settings_controller.dart';
 import '../design/tokens.dart';
@@ -19,6 +19,14 @@ class SnowOverlay extends StatefulWidget {
 
 class _SnowOverlayState extends State<SnowOverlay> {
   final ValueNotifier<double> _phase = ValueNotifier<double>(0);
+
+  // 陀螺仪/重力感应：雪花随设备倾斜做 3D 视差
+  static const MethodChannel _motion = MethodChannel('fstool/motion');
+  final ValueNotifier<Offset> _tilt = ValueNotifier<Offset>(Offset.zero);
+  /// 陀螺仪视差开关：加速度计噪声会让雪花抖动，默认关闭。
+  /// 想要倾斜跟随效果时改成 true。
+  static const bool _enableTilt = false;
+  Timer? _tiltTimer;
   Timer? _timer;
   Stopwatch? _stopwatch;
 
@@ -35,8 +43,29 @@ class _SnowOverlayState extends State<SnowOverlay> {
     // 注意：不要用 accessibilityFeatures.disableAnimations 做开关。
     // 很多国产 ROM（MIUI/HyperOS/OriginOS 等）在"省电模式"或"移除动画"下会把这个
     // 标志置为 true，导致雪花完全静止。这里始终启动动画，是否显示由设置页控制。
+    if (_enableTilt && Platform.isAndroid) {
+      _tiltTimer = Timer.periodic(const Duration(milliseconds: 200), (Timer t) async {
+        try {
+          final List<dynamic>? v =
+              await _motion.invokeMethod<List<dynamic>>('tilt');
+          if (v != null && v.length >= 2) {
+            double x = ((v[0] as num).toDouble()).clamp(-1.0, 1.0);
+            double y = ((v[1] as num).toDouble()).clamp(-1.0, 1.0);
+            // 死区：手抖动级别的小倾斜直接归零，避免雪花乱颤
+            if (x.abs() < 0.05) x = 0;
+            if (y.abs() < 0.05) y = 0;
+            // 强低通（0.92 / 0.08）：只响应“明显把平板歪过去”的动作
+            _tilt.value = Offset(
+              _tilt.value.dx * 0.94 + x * 0.06,
+              _tilt.value.dy * 0.94 + y * 0.06,
+            );
+          }
+        } catch (_) {}
+      });
+    }
+
     _stopwatch = Stopwatch()..start();
-    _timer = Timer.periodic(const Duration(milliseconds: 33), (Timer timer) {
+    _timer = Timer.periodic(const Duration(milliseconds: 50), (Timer timer) {
       if (!mounted) return;
       _phase.value = (_stopwatch!.elapsedMicroseconds / 22000000.0) % 1.0;
     });
@@ -45,7 +74,9 @@ class _SnowOverlayState extends State<SnowOverlay> {
   @override
   void dispose() {
     _timer?.cancel();
+    _tiltTimer?.cancel();
     _phase.dispose();
+    _tilt.dispose();
     super.dispose();
   }
 
@@ -96,7 +127,11 @@ class _SnowOverlayState extends State<SnowOverlay> {
     final SettingsController? settings = SettingsScope.maybeOf(context);
 
     final String? imagePath = settings?.snowImagePath;
-    final int count = (settings?.snowCount ?? 26).clamp(5, 100);
+    // 省电模式：完全不画雪花
+    if (settings?.powerSaver ?? false) {
+      return const SizedBox.shrink();
+    }
+    final int count = (settings?.snowCount ?? 14).clamp(5, 100);
     final double size = (settings?.snowSize ?? 10).clamp(4.0, 60.0);
     final double speed = (settings?.snowSpeed ?? 1.0).clamp(0.2, 3.0);
 
@@ -118,6 +153,8 @@ class _SnowOverlayState extends State<SnowOverlay> {
                 snow: _snow,
                 image: _image,
                 sizeScale: size / 10,
+                windX: 0,
+                windY: 0,
                 color: colors.accent,
                 dim: colors.ink,
               ),
@@ -152,6 +189,8 @@ class _Snow {
 class _SnowPainter extends CustomPainter {
   _SnowPainter({
     required this.t,
+    required this.windX,
+    required this.windY,
     required this.snow,
     required this.image,
     required this.sizeScale,
@@ -160,6 +199,8 @@ class _SnowPainter extends CustomPainter {
   });
 
   final double t;
+  final double windX;
+  final double windY;
   final List<_Snow> snow;
   final ui.Image? image;
   final double sizeScale;
@@ -181,8 +222,9 @@ class _SnowPainter extends CustomPainter {
       final double r = p.size * sizeScale;
 
       if (image != null) {
+        // 整场统一“风”：所有雪花朝同一方向偏移，倾斜平板时整片雪一起飘
         canvas.save();
-        canvas.translate(x, y);
+        canvas.translate(x + windX, y + windY);
         canvas.rotate(p.phase + t * p.spin);
         final Rect dst =
             Rect.fromCenter(center: Offset.zero, width: r * 3, height: r * 3);
@@ -208,6 +250,8 @@ class _SnowPainter extends CustomPainter {
     return oldDelegate.t != t ||
         oldDelegate.image != image ||
         oldDelegate.sizeScale != sizeScale ||
+        oldDelegate.windX != windX ||
+        oldDelegate.windY != windY ||
         oldDelegate.color != color ||
         oldDelegate.dim != dim ||
         oldDelegate.snow.length != snow.length;

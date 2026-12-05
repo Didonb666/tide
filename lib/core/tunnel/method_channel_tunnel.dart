@@ -42,6 +42,13 @@ class MethodChannelTunnelPlatform implements TunnelPlatform {
     }
   }
 
+  /// 预热：让原生侧加载内核 so，避免首次连接等待。
+  Future<void> warmUp() async {
+    try {
+      await _methods.invokeMethod<bool>('warmup');
+    } catch (_) {}
+  }
+
   @override
   Future<TunnelState> readState() async {
     try {

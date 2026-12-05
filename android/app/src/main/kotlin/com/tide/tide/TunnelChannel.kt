@@ -55,6 +55,11 @@ class TunnelChannel(
     fun attach() {
         eventChannel.setStreamHandler(object : EventChannel.StreamHandler {
             override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+            // 关键：订阅建立时先把当前真实状态推一次，
+            // 否则 App 重启后/事件早于订阅时会永远收不到 connected。
+            activity.runOnUiThread {
+                runCatching { events?.success(TunnelBus.last) }  // replay
+            }
                 sink = events
                 events?.success(TunnelBus.last)
                 TunnelBus.addListener(listener)
@@ -95,8 +100,16 @@ class TunnelChannel(
                             Intent(activity, TunnelService::class.java)
                         )
                     }
-                    TunnelBus.state("idle", null, "已断开", false, null)
-                    result.success(TunnelBus.last)
+                    val idle = TunnelBus.state("idle", null, "已断开", false, null)
+                    TunnelBus.publish(idle)   // 关键：必须广播，否则原生状态永远停在 connected
+                    result.success(idle)
+                }
+                "warmup" -> {
+                    // 后台加载内核 so + 读取版本，避免首次连接卡 20 秒
+                    Thread {
+                        runCatching { com.tide.core.Core.version() }
+                    }.start()
+                    result.success(true)
                 }
                 "coreVersion" -> result.success(runCatching { CoreVersion.get() }.getOrNull())
                 else -> result.notImplemented()

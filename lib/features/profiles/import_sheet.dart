@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/app_controller.dart';
@@ -16,11 +17,8 @@ Future<Profile?> showImportSheet(
   BuildContext context,
   AppController controller,
 ) {
-  return showModalBottomSheet<Profile>(
+  return GlassModalSheet.show<Profile>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
     builder: (BuildContext sheetContext) {
       return ImportSheet(controller: controller);
     },

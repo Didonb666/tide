@@ -21,6 +21,18 @@ class SettingsController extends ChangeNotifier {
   static const String _kSnowCount = 'settings.snowCount';
   // v2：雪花默认大小改成 35
   static const String _kSnowSize = 'settings.snowSize.v2';
+  static const String _kPowerSaver = 'settings.powerSaver';
+
+  bool _powerSaver = false;
+  bool get powerSaver => _powerSaver;
+
+  Future<void> setPowerSaver(bool value) async {
+    if (value == _powerSaver) return;
+    _powerSaver = value;
+    notifyListeners();
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kPowerSaver, value);
+  }
   static const String _kSnowSpeed = 'settings.snowSpeed';
 
   ThemeMode _themeMode = ThemeMode.system;
@@ -35,7 +47,7 @@ class SettingsController extends ChangeNotifier {
   double _navBottom = 16;
   double _navInset = 20;
   String? _snowImage;
-  int _snowCount = 26;
+  int _snowCount = 14;
   double _snowSize = 35;
   double _snowSpeed = 1.0;
 
@@ -80,7 +92,8 @@ class SettingsController extends ChangeNotifier {
       _navBottom = (prefs.getDouble(_kNavBottom) ?? 16).clamp(0.0, 48.0);
       _navInset = (prefs.getDouble(_kNavInset) ?? 20).clamp(8.0, 40.0);
       _snowImage = prefs.getString(_kSnowImage);
-      _snowCount = (prefs.getInt(_kSnowCount) ?? 26).clamp(5, 100);
+      _snowCount = (prefs.getInt(_kSnowCount) ?? 14).clamp(5, 100);
+      _powerSaver = prefs.getBool(_kPowerSaver) ?? false;
       _snowSize = (prefs.getDouble(_kSnowSize) ?? 35).clamp(4.0, 60.0);
       _snowSpeed = (prefs.getDouble(_kSnowSpeed) ?? 1.0).clamp(0.2, 3.0);
 

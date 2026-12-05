@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/app_controller.dart';
+import 'core/cloud_info.dart';
+import 'widgets/boot_splash.dart';
 import 'core/app_scope.dart';
 import 'core/app_text.dart';
 import 'core/background_controller.dart';
@@ -20,6 +22,8 @@ import 'features/logs/logs_page.dart';
 import 'features/profile/profile_page.dart';
 import 'features/profiles/profiles_page.dart';
 import 'widgets/aurora_background.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+
 import 'widgets/liquid_nav_bar.dart';
 import 'widgets/snow_overlay.dart';
 import 'core/jelly_route.dart';
@@ -40,8 +44,52 @@ class TideApp extends StatelessWidget {
   final LicenseController license;
   final LocaleController locale;
 
+  static bool _updateChecked = false;
+
+  void _checkUpdateOnce(BuildContext context) {
+    if (_updateChecked) return;
+    _updateChecked = true;
+    Future<void>.delayed(const Duration(seconds: 4), () async {
+      final String? latest = await CloudInfo.checkUpdate('0.1.0');
+      if (latest == null || !context.mounted) return;
+      final String notes = CloudInfo.version?['notes'] ?? '';
+      final bool? go = await showDialog<bool>(
+        context: context,
+        builder: (BuildContext ctx) => AlertDialog(
+          title: Text('发现新版本 $latest'),
+          content: Text(
+            notes.isEmpty ? '是否立即下载并安装？' : '$notes\n\n是否立即下载并安装？',
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('稍后'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('立即更新'),
+            ),
+          ],
+        ),
+      );
+      if (go != true || !context.mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: Text('正在下载更新…')),
+      );
+      final String? path = await CloudInfo.downloadApk();
+      if (path == null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('下载失败，请稍后重试')),
+        );
+        return;
+      }
+      await CloudInfo.installApk(path);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    _checkUpdateOnce(context);
     return AppScope(
       controller: controller,
       child: SettingsScope(
@@ -79,12 +127,14 @@ class TideApp extends StatelessWidget {
                     ],
                     scrollBehavior: const TideScrollBehavior(),
                     builder: (BuildContext context, Widget? child) {
-                      return Stack(
-                        children: <Widget>[
-                          const AppBackgroundHost(),
-                          if (child != null) child,
-                          const SnowOverlay(),
-                        ],
+                      return SplashGate(
+                        child: Stack(
+                          children: <Widget>[
+                            const AppBackgroundHost(),
+                            if (child != null) child,
+                            const SnowOverlay(),
+                          ],
+                        ),
                       );
                     },
                     home: const LicenseGate(child: HomeShell()),
@@ -116,8 +166,52 @@ class _HomeShellState extends State<HomeShell> {
     ProfilePage(),
   ];
 
+  static bool _updateChecked = false;
+
+  void _checkUpdateOnce(BuildContext context) {
+    if (_updateChecked) return;
+    _updateChecked = true;
+    Future<void>.delayed(const Duration(seconds: 4), () async {
+      final String? latest = await CloudInfo.checkUpdate('0.1.0');
+      if (latest == null || !context.mounted) return;
+      final String notes = CloudInfo.version?['notes'] ?? '';
+      final bool? go = await showDialog<bool>(
+        context: context,
+        builder: (BuildContext ctx) => AlertDialog(
+          title: Text('发现新版本 $latest'),
+          content: Text(
+            notes.isEmpty ? '是否立即下载并安装？' : '$notes\n\n是否立即下载并安装？',
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('稍后'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('立即更新'),
+            ),
+          ],
+        ),
+      );
+      if (go != true || !context.mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: Text('正在下载更新…')),
+      );
+      final String? path = await CloudInfo.downloadApk();
+      if (path == null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('下载失败，请稍后重试')),
+        );
+        return;
+      }
+      await CloudInfo.installApk(path);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    _checkUpdateOnce(context);
     final Duration duration = context.motion(TideMotion.base);
 
     final List<LiquidNavItem> navItems = <LiquidNavItem>[
@@ -174,10 +268,19 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ],
       ),
-      bottomNavigationBar: LiquidNavBar(
-        index: _index,
-        onTap: (int value) => setState(() => _index = value),
-        items: navItems,
+      bottomNavigationBar: Align(
+        alignment: Alignment.bottomCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: GlassTabBar.bottom(
+        selectedIndex: _index,
+        onTabSelected: (int value) => setState(() => _index = value),
+          tabs: <GlassTab>[
+            for (final LiquidNavItem item in navItems)
+              GlassTab(icon: Icon(item.activeIcon), label: item.label),
+          ],
+          ),
+        ),
       ),
     );
   }
@@ -187,8 +290,52 @@ class _HomeShellState extends State<HomeShell> {
 class _NoTimeBanner extends StatelessWidget {
   const _NoTimeBanner();
 
+  static bool _updateChecked = false;
+
+  void _checkUpdateOnce(BuildContext context) {
+    if (_updateChecked) return;
+    _updateChecked = true;
+    Future<void>.delayed(const Duration(seconds: 4), () async {
+      final String? latest = await CloudInfo.checkUpdate('0.1.0');
+      if (latest == null || !context.mounted) return;
+      final String notes = CloudInfo.version?['notes'] ?? '';
+      final bool? go = await showDialog<bool>(
+        context: context,
+        builder: (BuildContext ctx) => AlertDialog(
+          title: Text('发现新版本 $latest'),
+          content: Text(
+            notes.isEmpty ? '是否立即下载并安装？' : '$notes\n\n是否立即下载并安装？',
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('稍后'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('立即更新'),
+            ),
+          ],
+        ),
+      );
+      if (go != true || !context.mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: Text('正在下载更新…')),
+      );
+      final String? path = await CloudInfo.downloadApk();
+      if (path == null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('下载失败，请稍后重试')),
+        );
+        return;
+      }
+      await CloudInfo.installApk(path);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    _checkUpdateOnce(context);
     final LicenseController? license = LicenseScope.maybeOf(context);
     if (license == null || license.hasTime) return const SizedBox.shrink();
 
@@ -278,8 +425,52 @@ class _ParticleOverlayState extends State<_ParticleOverlay>
     super.dispose();
   }
 
+  static bool _updateChecked = false;
+
+  void _checkUpdateOnce(BuildContext context) {
+    if (_updateChecked) return;
+    _updateChecked = true;
+    Future<void>.delayed(const Duration(seconds: 4), () async {
+      final String? latest = await CloudInfo.checkUpdate('0.1.0');
+      if (latest == null || !context.mounted) return;
+      final String notes = CloudInfo.version?['notes'] ?? '';
+      final bool? go = await showDialog<bool>(
+        context: context,
+        builder: (BuildContext ctx) => AlertDialog(
+          title: Text('发现新版本 $latest'),
+          content: Text(
+            notes.isEmpty ? '是否立即下载并安装？' : '$notes\n\n是否立即下载并安装？',
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('稍后'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('立即更新'),
+            ),
+          ],
+        ),
+      );
+      if (go != true || !context.mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: Text('正在下载更新…')),
+      );
+      final String? path = await CloudInfo.downloadApk();
+      if (path == null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('下载失败，请稍后重试')),
+        );
+        return;
+      }
+      await CloudInfo.installApk(path);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    _checkUpdateOnce(context);
     final TideColors colors = context.colors;
 
     return IgnorePointer(

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../core/profile.dart';
 import '../../design/tokens.dart';
@@ -39,19 +40,27 @@ class ProfileDetailPage extends StatelessWidget {
         body: Column(
           children: <Widget>[
             _DetailHeader(profile: profile, heroTag: heroTag),
-            Container(
-              color: colors.surface,
-              child: TabBar(
-                labelColor: colors.accent,
-                unselectedLabelColor: colors.inkSecondary,
-                indicatorColor: colors.accent,
-                indicatorSize: TabBarIndicatorSize.label,
-                dividerColor: colors.hairline,
-                tabs: <Widget>[
-                  Tab(text: tr('策略组')),
-                  Tab(text: tr('规则')),
-                  Tab(text: tr('规则集')),
-                ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Builder(
+                builder: (BuildContext builderContext) {
+                  final TabController tabController =
+                      DefaultTabController.of(builderContext);
+                  return AnimatedBuilder(
+                    animation: tabController,
+                    builder: (BuildContext context, Widget? _) {
+                      return GlassSegmentedControl(
+                        segments: <GlassSegment>[
+                          GlassSegment(label: tr('策略组')),
+                          GlassSegment(label: tr('规则')),
+                          GlassSegment(label: tr('规则集')),
+                        ],
+                        selectedIndex: tabController.index,
+                        onSegmentSelected: (int i) => tabController.animateTo(i),
+                      );
+                    },
+                  );
+                },
               ),
             ),
             Expanded(

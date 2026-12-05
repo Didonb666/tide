@@ -28,6 +28,13 @@ import org.json.JSONObject
  */
 class TunnelService : VpnService() {
 
+    /** 启动互斥：连点会多次触发 onStartCommand，必须只跑一个 Core.start。 */
+    @Volatile private var starting = false
+
+    /** 已连接时的 profileId，用于幂等判断。 */
+    @Volatile private var connectedProfile: String? = null
+
+
     companion object {
         private const val TAG = "TideTunnel"
         private const val CHANNEL_ID = "tunnel"
@@ -56,6 +63,9 @@ class TunnelService : VpnService() {
     private var stopping = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // 每次新的命令都是新周期：先复位 stopping，
+        // 否则第二次“断开”会被 shutdown() 里的 if (stopping) return 吞掉，状态永远停在已连接。
+        stopping = false
         if (intent == null || intent.action == ACTION_STOP) {
             // 即使只是"停止"，也要先 startForeground：
             // 如果这个服务是被 startForegroundService 拉起来的，5 秒内不调用它会被系统判为 ANR。
@@ -67,6 +77,13 @@ class TunnelService : VpnService() {
 
         createChannel()
         startAsForeground("正在连接…")
+
+        // 已经在启动/已连接同一配置：直接忽略，避免 "mihomo 已在运行"
+        if (starting) {
+            android.util.Log.i("TideTunnel", "忽略重复启动请求（starting=$starting）")
+            return START_NOT_STICKY
+        }
+        starting = true
 
         val config = intent.getStringExtra(EXTRA_CONFIG).orEmpty()
         val profileId = intent.getStringExtra(EXTRA_PROFILE)
@@ -97,6 +114,37 @@ class TunnelService : VpnService() {
         port: Int,
         ipv6: Boolean
     ) {
+        TunnelBus.publish(
+            TunnelBus.state("connecting", profileId, "正在准备 VPN…", false, null)
+        )
+        // 看门狗：25 秒还没连上就判定失败，避免卡在“连接中”停不下来
+        Thread {
+            try {
+                Thread.sleep(25_000)
+                val last = TunnelBus.last
+                val connected = last["connected"] == true
+                val phase = last["phase"]?.toString()
+                if (!connected && phase == "connecting") {
+                    runCatching { com.tide.core.Core.stop() }
+                    stopService(android.content.Intent(this, TunnelService::class.java))
+                    TunnelBus.publish(
+                        TunnelBus.state("failed", null, "连接超时（25s），请重试", false, null)
+                    )
+                }
+            } catch (_: Throwable) {}
+        }.start()
+
+        // 没授权就别启动：重装后首次需要用户在系统弹窗点“允许”
+        if (prepare(this) != null) {
+            Log.w(TAG, "VPN 未授权，等待用户确认")
+            TunnelBus.publish(
+                TunnelBus.state("failed", profileId, "请允许系统 VPN 授权后重试", false, null)
+            )
+            starting = false
+            shutdown(resetState = false)
+            return
+        }
+
         try {
             val builder = Builder()
                 .setSession("Tide")
@@ -116,6 +164,9 @@ class TunnelService : VpnService() {
                 builder.addDnsServer(TUN_DNS6)
             }
 
+            TunnelBus.publish(
+                TunnelBus.state("connecting", profileId, "正在建立 TUN…", false, null)
+            )
             val descriptor = builder.establish()
                 ?: throw IllegalStateException("VpnService.establish() 返回 null")
 
@@ -134,16 +185,73 @@ class TunnelService : VpnService() {
                 .put("secret", secret)
 
             // 阻塞调用：解析配置 + 启动内核 + 挂 TUN，通常 0.5~3 秒。
-            Core.start(filesDir.absolutePath, config, options.toString())
+            Log.i(TAG, "Core.start 开始")
+            TunnelBus.publish(
+                TunnelBus.state("connecting", profileId, "正在启动内核…", false, null)
+            )
+            ensureGeodata()
+            val t0 = System.currentTimeMillis()
+            // Core.start 卡死保护：10 秒没返回就强制停内核并报错
+            val coreDone = java.util.concurrent.atomic.AtomicBoolean(false)
+            Thread {
+                try {
+                    Thread.sleep(10_000)
+                    if (!coreDone.get()) {
+                        Log.e(TAG, "Core.start 超时，强制停止内核")
+                        runCatching { Core.stop() }
+                        TunnelBus.publish(
+                            TunnelBus.state("failed", profileId, "内核启动超时，请重试", false, null)
+                        )
+                    }
+                } catch (_: Throwable) {}
+            }.start()
+            try {
+                Core.start(filesDir.absolutePath, config, options.toString())
+            } finally {
+                coreDone.set(true)
+            }
+            val cost = System.currentTimeMillis() - t0
+            Log.i(TAG, "Core.start 完成，耗时 ${cost}ms")
 
+            connectedProfile = profileId
+            // starting 保持 true：表示“已连接/正在连接”，直到用户断开才释放
             val version = runCatching { Core.version() }.getOrNull()
             TunnelBus.publish(
-                TunnelBus.state("connected", profileId, "已连接", true, version)
+                TunnelBus.state("connected", profileId, "已连接（内核 ${cost}ms）", true, version)
             )
             updateNotification("已连接 · 规则模式")
         } catch (t: Throwable) {
+            val reason = t.message ?: t.javaClass.simpleName
+            if (reason.contains("已在运行") || reason.contains("already running")) {
+                // 连点导致的重复启动：内核其实已经在跑，按成功处理，不改状态
+                Log.w(TAG, "内核已在运行，按已连接处理")
+                val version = runCatching { Core.version() }.getOrNull()
+                connectedProfile = profileId
+                TunnelBus.publish(
+                    TunnelBus.state("connected", profileId, "已连接", true, version)
+                )
+                updateNotification("已连接 · 规则模式")
+                return
+            }
             Log.e(TAG, "启动隧道失败", t)
-            publishFailed(profileId, t.message ?: t.javaClass.simpleName)
+            starting = false
+            publishFailed(profileId, reason)
+        }
+    }
+
+
+    /** 把打包进 assets 的 Country.mmdb 拷到 filesDir，
+     *  否则内核会去 GitHub 下载（国内基本卡死，表现为“一直连接中”）。 */
+    private fun ensureGeodata() {
+        val target = java.io.File(filesDir, "Country.mmdb")
+        if (target.exists() && target.length() > 1024 * 1024) return
+        try {
+            assets.open("flutter_assets/assets/geo/Country.mmdb").use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+            Log.i(TAG, "已内置 Country.mmdb: ${target.length()} bytes")
+        } catch (e: Throwable) {
+            Log.w(TAG, "拷贝 Country.mmdb 失败", e)
         }
     }
 
@@ -158,6 +266,8 @@ class TunnelService : VpnService() {
     private fun shutdown(resetState: Boolean = true) {
         if (stopping) return
         stopping = true
+        starting = false
+        connectedProfile = null
 
         runCatching { Core.stop() }
             .onFailure { Log.w(TAG, "停止内核失败", it) }
@@ -176,6 +286,8 @@ class TunnelService : VpnService() {
     }
 
     override fun onDestroy() {
+        connectedProfile = null
+        starting = false
         runCatching { Core.stop() }
         super.onDestroy()
     }

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../core/license/license_scope.dart';
 
@@ -598,6 +599,8 @@ class _NodeQuickCard extends StatelessWidget {
           _VpnButton(
             state: state,
             onTap: () {
+              // 连接/断开进行中：忽略点击（避免连点把连接取消掉导致“失败”）
+              if (state.isBusy) return;
               final license = LicenseScope.maybeOf(context);
               if (license != null && !license.hasTime) {
                 ScaffoldMessenger.of(context).showSnackBar(

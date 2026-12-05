@@ -51,6 +51,10 @@ if (-not (Test-Path "android\app\libs\core.aar")) {
   exit 1
 }
 
+# ---------- 2.5 生成启动图标（每次都跑，避免 flutter create 覆盖成默认图标） ----------
+Write-Host "[icon] 生成启动图标..." -ForegroundColor Cyan
+dart run flutter_launcher_icons *> $null
+
 # ---------- 3. 构建 ----------
 $start = Get-Date
 if ($Debug) {

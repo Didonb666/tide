@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../core/cloud_info.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../design/tokens.dart';
@@ -108,6 +110,10 @@ Future<void> showAnnouncementDialog(BuildContext context) {
 
 /// 启动时调用：不在免打扰时间内才弹。
 Future<void> maybeShowAnnouncementOnLaunch(BuildContext context) async {
+  // 先拉云公告（2 秒内拿不到就用内置内容）
+  try {
+    await CloudInfo.loadAnnouncement().timeout(const Duration(seconds: 3));
+  } catch (_) {}
   final bool show = await AnnouncementStore.shouldShow();
   if (!show || !context.mounted) return;
   await showAnnouncementDialog(context);

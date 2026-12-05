@@ -33,7 +33,7 @@ class BackgroundController extends ChangeNotifier {
   };
 
   double _opacity = 0.5;
-  double _blur = 0;
+  double _blur = 14;
   bool _loaded = false;
 
   double get opacity => _opacity;
@@ -91,7 +91,15 @@ class BackgroundController extends ChangeNotifier {
           prefs.getBool(_kLandscapeVideo) ?? false;
 
       _opacity = (prefs.getDouble(_kOpacity) ?? 0.5).clamp(0.0, 1.0);
-      _blur = (prefs.getDouble(_kBlur) ?? 0).clamp(0.0, 30.0);
+      // 一次性迁移：老版本默认 0（=不模糊），升级后统一抬到 14
+      final bool migrated = prefs.getBool('bg.blurMigrated') ?? false;
+      double storedBlur = (prefs.getDouble(_kBlur) ?? 14).clamp(0.0, 30.0);
+      if (!migrated) {
+        storedBlur = storedBlur <= 0 ? 14.0 : storedBlur;
+        await prefs.setDouble(_kBlur, storedBlur);
+        await prefs.setBool('bg.blurMigrated', true);
+      }
+      _blur = storedBlur;
       notifyListeners();
     } catch (_) {}
   }

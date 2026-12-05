@@ -24,6 +24,27 @@ class AppController extends ChangeNotifier {
   TunnelPlatform _platform;
   StreamSubscription<TunnelState>? _subscription;
   Timer? _logTimer;
+  Timer? _statePoller;
+  final Stopwatch _sw = Stopwatch();
+
+  /// 连接耗时埋点（logcat 关键字 SW-connect）
+  void _mark(String label) =>
+      debugPrint('SW-connect $label ${_sw.elapsedMilliseconds}ms');
+
+  /// 每秒向原生要一次真实状态：不依赖 EventChannel，杜绝“连上了但界面未连接”。
+  void _startStatePolling() {
+    _statePoller?.cancel();
+    _statePoller = Timer.periodic(const Duration(milliseconds: 400), (Timer _) async {
+      try {
+        final TunnelState live = await _platform.readState();
+        if (live.phase == tunnelState.phase &&
+            live.message == tunnelState.message) {
+          return;
+        }
+        _onState(live);
+      } catch (_) {}
+    });
+  }
 
   /// 当前连接的内核 REST 信息（切换节点用）
   String? _kernelSecret;
@@ -86,10 +107,32 @@ class AppController extends ChangeNotifier {
       }
     } catch (_) {}
 
+    // 一次性修复：把仍指向旧服务器的内置配置换成最新的 kBuiltinVlessConfig
+    bool refreshed = false;
+    for (int i = 0; i < profiles.length; i++) {
+      if (profiles[i].rawYaml.contains('64.83.14.86')) {
+        profiles[i] = profiles[i].copyWith(rawYaml: kBuiltinVlessConfig);
+        refreshed = true;
+      }
+    }
+    if (refreshed) {
+      // 仅内存刷新；下次启动会再次校正
+    }
+
     notifyListeners();
+    _startStatePolling();
+
+    // 启动即预热内核，缩短首次连接等待
+    unawaited(warmUpKernel());
   }
 
+  /// 手动断开后的一小段时间内忽略原生事件，
+  /// 否则迟到的事件会把 UI 又刷回“已连接”（VPN 其实已经断了）。
+  DateTime? _ignoreNativeUntil;
+
   void _onState(TunnelState next) {
+    final DateTime? until = _ignoreNativeUntil;
+    if (until != null && DateTime.now().isBefore(until)) return;
     tunnelState = next;
     notifyListeners();
   }
@@ -110,14 +153,79 @@ class AppController extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> toggleConnection() async {
-    if (tunnelState.isBusy) return;
 
-    if (tunnelState.isConnected) {
+  /// 连接中也能取消：直接断开并把状态恢复成 idle。
+  Future<void> cancelConnect() async {
+    _ignoreNativeUntil = DateTime.now().add(const Duration(seconds: 2));
+    try {
+      await _platform.disconnect();
+    } catch (_) {}
+    _stopLogs();
+    tunnelState = TunnelState(message: tr('已断开'));
+    notifyListeners();
+  }
+
+  /// 预热内核（首次安装后第一次连接慢，先把 JNI/内核加载起来）。
+  Future<void> warmUpKernel() async {
+    try {
+      _mark('ensureStart');
+      await _ensureRealPlatform();
+      _mark('ensureDone');
+      final dynamic platform = _platform;
+      // 只有原生实现提供 warmUp
+      // ignore: avoid_dynamic_calls
+      await platform.warmUp();
+    } catch (_) {}
+  }
+
+  /// 连接/断开进行中的互斥锁：避免连点触发多次 start，抢 TUN 导致失败。
+  bool _connectLock = false;
+
+  Future<void> toggleConnection() async {
+    if (_connectLock) return;
+    _connectLock = true;
+    try {
+      await _toggleConnectionInner();
+    } finally {
+      _connectLock = false;
+    }
+  }
+
+  Future<void> _toggleConnectionInner() async {
+    _sw.reset();
+    _sw.start();
+
+    // 完全以原生实时状态做判定，不看缓存
+    TunnelState live = TunnelState(message: tr('未知'));
+    try {
+      live = await _platform.readState();
+    } catch (_) {}
+    _mark('readState');
+
+    // 原生在忙：等一小会儿再看一次，避免误判
+    if (live.isBusy) {
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      try {
+        live = await _platform.readState();
+      } catch (_) {}
+    }
+
+    // 用户主动操作：解除“忽略原生事件”窗口
+    _ignoreNativeUntil = null;
+
+    if (live.isConnected) {
+      tunnelState = live;
+      notifyListeners();
+      _ignoreNativeUntil = DateTime.now().add(const Duration(seconds: 2));
       await _platform.disconnect();
       _stopLogs();
+      tunnelState = TunnelState(message: tr('已断开'));
+      notifyListeners();
+      _mark('disconnected');
       return;
     }
+
+    if (live.isBusy) return;
 
     final Profile? profile = activeProfile;
     if (profile == null) {
@@ -129,11 +237,15 @@ class AppController extends ChangeNotifier {
       return;
     }
 
+    _mark('beforeConnect');
     final String secret = _randomSecret();
     final int port = 20000 + Random.secure().nextInt(20000);
 
     try {
+      _mark('ensureStart');
       await _ensureRealPlatform();
+      _mark('ensureDone');
+    _mark('connectStart');
     await _platform.connect(
         profile.id,
         profile.rawYaml,
@@ -141,9 +253,24 @@ class AppController extends ChangeNotifier {
         port: port,
         ipv6: true,
       );
+      _mark('connectDone');
       _kernelSecret = secret;
       _kernelPort = port;
       _startLogs();
+      _mark('logsStarted');
+
+      // EventChannel 偶尔丢事件：连接后主动轮询原生状态，
+      // 拿到 connected 就停止（最多约 6 秒）。
+      for (int i = 0; i < 20; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        try {
+          final TunnelState live = await _platform.readState();
+          if (live.isConnected) {
+            _onState(live);
+            break;
+          }
+        } catch (_) {}
+      }
     } catch (error) {
       _fail('${tr('操作失败：')}${error}');
     }

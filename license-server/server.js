@@ -28,6 +28,7 @@ const crypto = require('node:crypto');
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '0.0.0.0';
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data.json');
+const DIST_DIR = process.env.DIST_DIR || path.join(__dirname, 'dist');
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
 const JWT_SECRET = process.env.JWT_SECRET || '';
 const TOKEN_TTL_DAYS = Number(process.env.TOKEN_TTL_DAYS || 30);
@@ -40,7 +41,7 @@ if (!ADMIN_TOKEN || !JWT_SECRET) {
 const DAY = 86400000;
 
 // ---------------------------------------------------------------- 存储
-let db = { keys: {}, users: {} };
+let db = { keys: {}, users: {}, announcement: null, version: null };
 
 function loadDb() {
   try {
@@ -971,6 +972,68 @@ async function route(req, res) {
   }
 
   // ------------------------------------------------ 管理端
+    // ---- APK 下载（把新包放到 /opt/fstool-license/dist/fstool.apk 即可）----
+    if (req.method === 'GET' && p.startsWith('/files/')) {
+      const name = path.basename(p);
+      const file = path.join(DIST_DIR, name);
+      if (!file.startsWith(DIST_DIR) || !fs.existsSync(file)) {
+        return send(res, 404, { ok: false, error: 'not_found' });
+      }
+      const stat = fs.statSync(file);
+      res.writeHead(200, {
+        'content-type': 'application/vnd.android.package-archive',
+        'content-length': stat.size,
+        'content-disposition': `attachment; filename="${name}"`,
+        'cache-control': 'no-store',
+      });
+      fs.createReadStream(file).pipe(res);
+      return;
+    }
+
+    // 云公告（客户端启动拉取，管理端可改）
+    if (req.method === 'GET' && p === '/api/announcement') {
+      const a = db.announcement || { title: '公告', body: '', version: 1, updatedAt: null };
+      return send(res, 200, { ok: true, ...a });
+    }
+
+    // 版本检查（云更新）
+    if (req.method === 'GET' && p === '/api/version') {
+      const v = db.version || { latest: '0.1.0', minSupported: '0.1.0', notes: '', url: '' };
+      return send(res, 200, { ok: true, ...v });
+    }
+
+    // 管理端：写入公告
+    if (req.method === 'POST' && p === '/api/admin/announcement') {
+      if ((req.headers['x-admin-token'] || '') !== ADMIN_TOKEN) {
+        return send(res, 401, { ok: false, error: 'admin_denied', message: '管理口令错误' });
+      }
+      const body = await readBody(req);
+      db.announcement = {
+        title: String(body.title || '公告').slice(0, 120),
+        body: String(body.body || '').slice(0, 4000),
+        version: Number(body.version || Date.now()),
+        updatedAt: new Date().toISOString(),
+      };
+      saveDb();
+      return send(res, 200, { ok: true, announcement: db.announcement });
+    }
+
+    // 管理端：写入版本信息
+    if (req.method === 'POST' && p === '/api/admin/version') {
+      if ((req.headers['x-admin-token'] || '') !== ADMIN_TOKEN) {
+        return send(res, 401, { ok: false, error: 'admin_denied', message: '管理口令错误' });
+      }
+      const body = await readBody(req);
+      db.version = {
+        latest: String(body.latest || '0.1.0').slice(0, 32),
+        minSupported: String(body.minSupported || '0.1.0').slice(0, 32),
+        notes: String(body.notes || '').slice(0, 2000),
+        url: String(body.url || '').slice(0, 500),
+      };
+      saveDb();
+      return send(res, 200, { ok: true, version: db.version });
+    }
+
   if (p.startsWith('/api/admin/')) {
     if ((req.headers['x-admin-token'] || '') !== ADMIN_TOKEN) {
       return send(res, 401, { ok: false, error: 'admin_denied', message: '管理口令错误' });

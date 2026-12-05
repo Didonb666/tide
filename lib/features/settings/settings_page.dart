@@ -1,6 +1,7 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 
 import '../../core/background_controller.dart';
@@ -134,24 +135,22 @@ class _SettingsPageState extends State<SettingsPage> {
                   style: text.bodyMedium,
                 ),
                 const Spacer(),
-                DropdownButton<AppLanguage>(
-                  value: LocaleScope.of(context).language,
-                  underline: const SizedBox.shrink(),
-                  dropdownColor: colors.surface,
-                  borderRadius: BorderRadius.circular(TideRadii.md),
+                GlassPullDownButton(
+                  buttonWidth: 170,
+                  buttonHeight: 40,
+                  icon: const Icon(Icons.translate_rounded, size: 18),
+                  label: LocaleScope.of(context).language.label,
                   items: AppLanguage.values
-                      .map<DropdownMenuItem<AppLanguage>>(
-                        (AppLanguage item) => DropdownMenuItem<AppLanguage>(
-                          value: item,
-                          child: Text(item.label),
+                      .map<Widget>(
+                        (AppLanguage item) => GlassMenuItem(
+                          title: item.label,
+                          isSelected:
+                              LocaleScope.of(context).language == item,
+                          onTap: () =>
+                              LocaleScope.of(context).setLanguage(item),
                         ),
                       )
                       .toList(),
-                  onChanged: (AppLanguage? value) {
-                    if (value != null) {
-                      LocaleScope.of(context).setLanguage(value);
-                    }
-                  },
                 ),
               ],
             ),
@@ -310,20 +309,34 @@ class _SettingsPageState extends State<SettingsPage> {
             padding: EdgeInsets.zero,
             child: Column(
               children: <Widget>[
-                SwitchListTile.adaptive(
-                  value: s.autoConnect,
-                  onChanged: s.setAutoConnect,
-                  activeColor: colors.accent,
+                GlassListTile(
                   title: Text(tr('启动时自动连接')),
                   subtitle: Text(tr('打开 App 后自动连接当前配置（暂未接入内核逻辑）')),
+                  trailing: GlassSwitch(
+                    value: s.autoConnect,
+                    onChanged: s.setAutoConnect,
+                    activeColor: colors.accent,
+                  ),
                 ),
-                Divider(color: colors.hairline, height: 1),
-                SwitchListTile.adaptive(
-                  value: s.verboseLogs,
-                  onChanged: s.setVerboseLogs,
-                  activeColor: colors.accent,
+                GlassDivider(),
+                GlassDivider(),
+                GlassListTile(
+                  title: Text(tr('省电模式')),
+                  subtitle: Text(tr('关闭雪花与动态效果，降低发热和耗电')),
+                  trailing: GlassSwitch(
+                    value: s.powerSaver,
+                    onChanged: s.setPowerSaver,
+                    activeColor: colors.accent,
+                  ),
+                ),
+                GlassListTile(
                   title: Text(tr('开启详细日志')),
                   subtitle: Text(tr('记录更多内核日志（暂未接入内核逻辑）')),
+                  trailing: GlassSwitch(
+                    value: s.verboseLogs,
+                    onChanged: s.setVerboseLogs,
+                    activeColor: colors.accent,
+                  ),
                 ),
               ],
             ),
@@ -544,13 +557,24 @@ class _SliderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TideSlider(
-      label: label,
-      value: value,
-      max: max,
-      divisions: divisions,
-      format: display,
-      onCommit: onChanged,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: <Widget>[
+            Text(label, style: TideType.caption),
+            Text(display(value), style: TideType.caption),
+          ],
+        ),
+        const SizedBox(height: 4),
+        GlassSlider(
+          value: value,
+          max: max,
+          divisions: divisions,
+          onChanged: onChanged,
+        ),
+      ],
     );
   }
 }
