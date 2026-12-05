@@ -24,6 +24,13 @@ class AppController extends ChangeNotifier {
   TunnelPlatform _platform;
   StreamSubscription<TunnelState>? _subscription;
   Timer? _logTimer;
+
+  /// 当前连接的内核 REST 信息（切换节点用）
+  String? _kernelSecret;
+  int? _kernelPort;
+  String? get kernelSecret => _kernelSecret;
+  int? get kernelPort => _kernelPort;
+  bool get kernelReady => _kernelPort != null && _kernelSecret != null;
   bool _initialized = false;
   int _logSeq = 0;
 
@@ -134,6 +141,8 @@ class AppController extends ChangeNotifier {
         port: port,
         ipv6: true,
       );
+      _kernelSecret = secret;
+      _kernelPort = port;
       _startLogs();
     } catch (error) {
       _fail('${tr('操作失败：')}${error}');
@@ -146,6 +155,31 @@ class AppController extends ChangeNotifier {
       message: message,
     );
     notifyListeners();
+  }
+
+
+  /// 通过内核 REST 切换策略组节点（mihomo: PUT /proxies/{group}）。
+  Future<bool> switchProxy(String group, String node) async {
+    final int? port = _kernelPort;
+    final String? secret = _kernelSecret;
+    if (port == null || secret == null) return false;
+    final HttpClient client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 6);
+    try {
+      final HttpClientRequest request = await client.putUrl(
+        Uri.parse('http://127.0.0.1:$port/proxies/${Uri.encodeComponent(group)}'),
+      );
+      request.headers.set('authorization', 'Bearer $secret');
+      request.headers.contentType = ContentType.json;
+      request.add(utf8.encode(jsonEncode(<String, String>{'name': node})));
+      final HttpClientResponse response = await request.close();
+      await response.drain<void>();
+      return response.statusCode >= 200 && response.statusCode < 300;
+    } catch (_) {
+      return false;
+    } finally {
+      client.close(force: true);
+    }
   }
 
   String _randomSecret() {

@@ -32,6 +32,14 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "currentRefreshRate" -> result.success(currentRefreshRate())
+                    "deviceId" -> {
+                        // ANDROID_ID：同一设备 + 同一签名永久不变，重装也不变
+                        val androidId = android.provider.Settings.Secure.getString(
+                            contentResolver,
+                            android.provider.Settings.Secure.ANDROID_ID
+                        )
+                        result.success(androidId ?: "")
+                    }
                     else -> result.notImplemented()
                 }
             }

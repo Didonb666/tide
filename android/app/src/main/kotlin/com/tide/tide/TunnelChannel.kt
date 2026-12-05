@@ -87,11 +87,16 @@ class TunnelChannel(
                     }
                 }
                 "disconnect" -> {
-                    launchService(
-                        PendingStart("", null, "", 0, true),
-                        stopOnly = true
-                    )
-                    result.success(TunnelBus.state("idle", null, "已断开", false, null))
+                    // 先停内核，再停前台服务，最后广播 idle 状态。
+                    // 之前只发 stopOnly 意图，服务可能没收到，导致“停不下来”。
+                    runCatching { com.tide.core.Core.stop() }
+                    runCatching {
+                        activity.stopService(
+                            Intent(activity, TunnelService::class.java)
+                        )
+                    }
+                    TunnelBus.state("idle", null, "已断开", false, null)
+                    result.success(TunnelBus.last)
                 }
                 "coreVersion" -> result.success(runCatching { CoreVersion.get() }.getOrNull())
                 else -> result.notImplemented()

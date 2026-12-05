@@ -62,6 +62,15 @@ jobs:
           go-version: "1.24.x"
           cache: false
 
+      - name: 2b. Go 构建缓存
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ hashFiles('native/corebridge/go.sum') }}
+          restore-keys: go-${{ runner.os }}-
+
       - name: 3. 安装 Android NDK
         id: ndk
         uses: nttld/setup-ndk@v1
@@ -124,7 +133,15 @@ jobs:
           echo "--- 关键模块版本 ---"
           go list -m github.com/metacubex/mihomo golang.org/x/mobile
 
+      - name: 6b. 复用已编译的 core.aar
+        id: aar_cache
+        uses: actions/cache@v4
+        with:
+          path: native/corebridge/core.aar
+          key: aar-mihomo-v1.19.33-arm64-${{ runner.os }}
+
       - name: 7. 编译 core.aar
+        if: steps.aar_cache.outputs.cache-hit != 'true'
         working-directory: native/corebridge
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
@@ -174,6 +191,11 @@ jobs:
         with:
           channel: stable
           cache: true
+
+      - name: 3b. Gradle 构建缓存
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
 
       - name: 4. 生成 Android 平台目录
         run: flutter create --platforms=android --org com.tide --project-name tide .

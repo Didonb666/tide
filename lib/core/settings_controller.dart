@@ -85,8 +85,9 @@ class SettingsController extends ChangeNotifier {
       _snowSpeed = (prefs.getDouble(_kSnowSpeed) ?? 1.0).clamp(0.2, 3.0);
 
       notifyListeners();
-      // 统一使用系统最高刷新率，省电交给系统自适应
-      await DisplayModeService.applyRefreshRate(0);
+      // 不再干预刷新率：交给系统自适应（传 0 会把部分设备锁到 30Hz）
+      // 如需手动指定，取消下面注释并填入设备支持的最高值（如 120）
+      // await DisplayModeService.applyRefreshRate(120);
     } catch (_) {}
   }
 

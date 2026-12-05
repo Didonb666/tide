@@ -337,8 +337,9 @@ function loginUser({ username, password, device, deviceName }) {
   if (!ok) throw httpError(401, 'bad_credentials', '账号或密码错误');
 
   if (user.deviceId && user.deviceId !== device) {
-    // 首次换设备自动绑定，之后需要管理员解绑（可在管理端 unbind）
-    throw httpError(409, 'device_bound', '账号已绑定其他设备，请联系管理员解绑');
+    // 密码已验证通过：允许换绑到新设备（旧设备下次校验会被踢下线）
+    user.deviceId = device;
+    user.deviceName = deviceName || '';
   }
   if (!user.deviceId) {
     user.deviceId = device;

@@ -6,6 +6,8 @@ import '../../core/profile.dart';
 import '../../design/tokens.dart';
 import '../../widgets/common.dart';
 import '../../core/app_text.dart';
+import '../../core/app_controller.dart';
+import '../../core/app_scope.dart';
 
 class ProfileDetailPage extends StatelessWidget {
   ProfileDetailPage({
@@ -166,6 +168,58 @@ class _DetailHeader extends StatelessWidget {
   }
 }
 
+
+  Future<void> _pickNode(BuildContext context, GroupInfo group) async {
+    final AppController controller = AppScope.of(context);
+    final TideColors colors = context.colors;
+    final String? picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (BuildContext sheetContext) {
+        return Container(
+          margin: const EdgeInsets.all(16),
+          constraints: const BoxConstraints(maxHeight: 460),
+          decoration: BoxDecoration(
+            color: colors.surface.withValues(alpha: 0.98),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: colors.hairline),
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+                child: Text(group.name, style: Theme.of(sheetContext).textTheme.titleMedium),
+              ),
+              ...group.nodes.map(
+                (String node) => ListTile(
+                  dense: true,
+                  title: Text(node),
+                  trailing: node == group.now
+                      ? Icon(Icons.check_rounded, size: 18, color: colors.accent)
+                      : null,
+                  onTap: () => Navigator.of(sheetContext).pop(node),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (picked == null || !context.mounted) return;
+    final bool ok = await controller.switchProxy(group.name, picked);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(ok
+            ? '${tr('已切换到：')}$picked'
+            : tr('请先启动 VPN，连上内核后才能切换节点')),
+      ),
+    );
+  }
+
 class _GroupsTab extends StatelessWidget {
   const _GroupsTab({required this.profile});
 
@@ -211,11 +265,7 @@ class _GroupsTab extends StatelessWidget {
               ),
             ],
           ),
-          onTap: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('${tr('演示模式：接入内核后才能切换「')}${group.name}${tr('」的节点')}')),
-            );
-          },
+          onTap: () => _pickNode(context, group),
         );
       },
     );

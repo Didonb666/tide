@@ -1,4 +1,6 @@
 import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -88,7 +90,17 @@ class LicenseController extends ChangeNotifier {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       _deviceId = prefs.getString(_kDevice) ?? '';
       if (_deviceId.isEmpty) {
-        _deviceId = _newDeviceId();
+        // Android 用系统 ANDROID_ID：同一设备重装/升级都不变，避免“已绑定其他设备”
+        String? platformId;
+        if (Platform.isAndroid) {
+          try {
+            platformId = await const MethodChannel('fstool/display')
+                .invokeMethod<String>('deviceId');
+          } catch (_) {}
+        }
+        _deviceId = (platformId != null && platformId.isNotEmpty)
+            ? platformId.toLowerCase()
+            : _newDeviceId();
         await prefs.setString(_kDevice, _deviceId);
       }
       _token = prefs.getString(_kToken);

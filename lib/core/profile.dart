@@ -164,32 +164,48 @@ find-process-mode: off
 dns:
   enable: true
   ipv6: false
-  enhanced-mode: normal
+  # XHTTP/REALITY 只走 TCP，UDP 53 转发不通 -> 用 DoH（TCP 443）解析
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-filter:
+    - "*.lan"
+    - "*.local"
+    - "+.msftconnecttest.com"
+    - "+.msftncsi.com"
   nameserver:
-    - 223.5.5.5
-    - 119.29.29.29
+    - https://dns.alidns.com/dns-query
+    - https://doh.pub/dns-query
+  fallback:
+    - https://dns.google/dns-query
+    - https://cloudflare-dns.com/dns-query
 
 proxies:
-  - name: "Geto-Reality-61494"
+  - name: "Geto-XHTTP-443"
     type: vless
-    server: 64.83.14.86
-    port: 61494
-    uuid: efc6fdd0-8f7f-48f1-b5c5-88034df99aac
-    network: tcp
+    server: 64.83.18.132
+    port: 443
+    uuid: 9d3ca8bd-b2a6-4d9e-a1e4-9d32b4bf94e8
+    network: xhttp
     udp: true
     tls: true
-    flow: xtls-rprx-vision
-    servername: www.samsung.com
+    servername: aws.amazon.com
     client-fingerprint: chrome
     reality-opts:
-      public-key: SU7pSsRZGubzrFFmEFwFAeWfQfirjwJnaN5JXPrl_Us
-      short-id: 56281cd5
+      public-key: EnT3cF7L9zk2Bldu2dMuDBmRV1JOp_QCeFgEEkDJGUs
+      short-id: "1f81"
+    xhttp-opts:
+      path: /heiyukeji
+      host: aws.amazon.com
+      mode: auto
+      extra:
+        xPaddingBytes: "100-1000"
+        scMaxEachPostBytes: "1000000"
 
 proxy-groups:
   - name: "PROXY"
     type: select
     proxies:
-      - "Geto-Reality-61494"
+      - "Geto-XHTTP-443"
 
 rules:
   - MATCH,PROXY
